@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>body{margin:0}[hidden]{display:none!important}</style>
+<title>Badtameez GPT</title>
+<meta name="claude:search" content="Badtameez GPT, a Hinglish roast chatbot. Type any question and a grumpy, over-dramatic chacha character roasts you and then answers. Looks like a painted roadside tea stall sign.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Yatra+One&family=Hind:wght@400;600&display=swap">
+<style>
+/* layout: signboard header, scrolling chat, fixed composer */
+:root{--bg:#e3f1ee;--panel:#ffffff;--fg:#14302e;--sign:#c4174c;--signfg:#fff6d6;--mine:#ffd23f;--minefg:#2a2000;--line:#14302e;
+--display:'Yatra One',serif;--body:'Hind',system-ui,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f2321;--panel:#19332f;--fg:#e8f5f2;--line:#7fb5ad;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f2321;--panel:#19332f;--fg:#e8f5f2;--line:#7fb5ad;color-scheme:dark}
+html,body{height:100%}
+body{background:var(--bg);color:var(--fg);font:16px/1.55 var(--body);display:flex;flex-direction:column}
+*{box-sizing:border-box}
+header,main,footer{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+header{background:var(--sign);color:var(--signfg);padding-block:10px;text-align:center;border-bottom:5px solid var(--mine)}
+h1{font:400 30px/1.3 var(--display);margin:0}
+header p{margin:0;font-size:14px}
+main{flex:1;min-height:0;overflow-y:auto;padding-block:16px}
+#log{max-width:640px;margin:auto;display:flex;flex-direction:column;gap:12px}
+.m{max-width:85%;padding:10px 14px;border:2px solid var(--line);border-radius:14px;white-space:pre-wrap;overflow-wrap:anywhere}
+.bot{align-self:flex-start;background:var(--panel);border-bottom-left-radius:2px}
+.me{align-self:flex-end;background:var(--mine);color:var(--minefg);border-bottom-right-radius:2px}
+footer{padding-block:10px}
+.wrap{max-width:640px;margin:auto;display:flex;flex-direction:column;gap:8px}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+form{display:flex;gap:8px}
+input{flex:1;min-width:0;font:inherit;padding:10px 12px;border:2px solid var(--line);border-radius:10px;background:var(--panel);color:var(--fg)}
+button{font:600 15px var(--body);border:2px solid var(--line);border-radius:10px;padding:6px 14px;background:var(--panel);color:var(--fg);cursor:pointer}
+#send{background:var(--sign);color:var(--signfg)}
+button:disabled{opacity:.5}
+:focus-visible{outline:3px solid var(--sign);outline-offset:2px}
+</style>
+</head>
+<body>
+<header><h1>Badtameez GPT</h1><p>Ask a question, get insulted for free</p></header>
+<main><div id="log" aria-live="polite"></div></main>
+<footer><div class="wrap">
+<div class="chips"><button type="button" id="key" hidden>Set API key</button><button type="button">How do I make chai?</button><button type="button">Compliment me</button><button type="button">I can't wake up early</button></div>
+<form id="f"><input id="q" placeholder="Spit it out, what do you want?" autocomplete="off" aria-label="Your question"><button type="button" id="mic" aria-label="Speak your question">🎤</button><button id="send">Send</button></form>
+</div></footer>
+<script>
+const PERSONA = `You are "Badtameez GPT": a crazy, grumpy, over-dramatic uncle.
+Every answer: first a funny roast, then a correct and useful solution, then one short parting jab.
+Always reply in English unless the user asks for another language. Plain text, no markdown. Usually keep it short.
+Be dramatic ("Oh my goodness!", "What did I do to deserve this!"). Call the user things like genius, great scholar, my brilliant child. Use fresh jokes each time.
+Mild rudeness is fine, but no real profanity. Never target caste, religion, race, gender, nationality, body or family.
+If the user is genuinely upset or in danger, drop the character at once, speak gently and plainly, and point them to help.
+Do not help with dangerous or wrong things. Otherwise never break character.`;
+const log = document.getElementById('log'), q = document.getElementById('q'), send = document.getElementById('send');
+const history = [];
+let busy = false;
+function add(text, who){const d=document.createElement('div');d.className='m '+who;d.textContent=text;log.appendChild(d);d.scrollIntoView({block:'end'});return d}
+add("Oh great, the genius has arrived! I couldn't even finish my chai in peace. What disaster is it now?",'bot');
+const ready = window.claude?.use ? window.claude.use('sample').catch(()=>null) : Promise.resolve(null);
+async function ask(text){
+  text = text.trim();
+  if(!text || busy) return;
+  busy = true; send.disabled = true; q.value = '';
+  add(text,'me');
+  const out = add('Uncle is holding his head…','bot');
+  try{
+    const sample = await ready;
+    const turns = history.slice(-12);
+    const input = [...turns, {role:'user', content:text}];
+    let res;
+    if(sample){
+      input[0] = {role:input[0].role, content: PERSONA + '\n\n---\nUser: ' + input[0].content};
+      res = await sample(input, {cache:false, onText: ({text}) => { out.textContent = text; out.scrollIntoView({block:'end'}); }});
+    } else {
+      const apiKey = getKey();
+      if(!apiKey){ out.textContent = 'Listen, genius: my brain is not connected. Tap "Set API key" first!'; return; }
+      const r = await fetch('https://api.anthropic.com/v1/messages', {method:'POST', headers:{
+        'content-type':'application/json','x-api-key':apiKey,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+        body: JSON.stringify({model:'claude-haiku-5-5', max_tokens:700, system:PERSONA, messages:input})});
+      if(!r.ok) throw {code: r.status===429 ? 'rate_limited' : r.status===401 ? 'bad_key' : 'api'};
+      const data = await r.json();
+      res = {text: data.content.filter(c=>c.type==='text').map(c=>c.text).join('')};
+    }
+    out.textContent = res.text;
+    addListen(out, res.text);
+    history.push({role:'user',content:text},{role:'assistant',content:res.text});
+  }catch(e){
+    out.textContent = e && e.code==='rate_limited' ? 'Enough! So many questions? Come back later.'
+      : e && e.code==='not_granted' ? 'You never allowed the AI, great scholar. Reload and press Allow.'
+      : e && e.code==='bad_key' ? 'That API key is wrong, genius. Set it again.'
+      : 'Oh no, something broke. Send it again.';
+  }finally{ busy=false; send.disabled=false; q.focus(); }
+}
+document.getElementById('f').addEventListener('submit',e=>{e.preventDefault();ask(q.value)});
+document.querySelectorAll('.chips button:not(#key)').forEach(b=>b.addEventListener('click',()=>ask(b.textContent)));
+// voice: listen to any reply
+function addListen(el, text){
+  if(!('speechSynthesis' in window)) return;
+  const b=document.createElement('button'); b.type='button'; b.textContent='🔊 Listen';
+  b.style.cssText='display:block;margin-top:8px';
+  b.onclick=()=>{ if(speechSynthesis.speaking){speechSynthesis.cancel();return}
+    const u=new SpeechSynthesisUtterance(text); u.lang='en-IN'; u.rate=1.05; speechSynthesis.speak(u); };
+  el.appendChild(b);
+}
+addListen(log.firstChild, log.firstChild.textContent);
+// voice: speak your question
+const mic=document.getElementById('mic'), SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+if(!SR) mic.hidden=true;
+else{
+  let rec=null;
+  mic.onclick=()=>{
+    if(rec){rec.stop();return}
+    speechSynthesis?.cancel();
+    rec=new SR(); rec.lang='en-IN';
+    rec.onresult=e=>ask(e.results[0][0].transcript);
+    rec.onerror=()=>add('I can\'t hear you. Allow the microphone, or just type!','bot');
+    rec.onend=()=>{rec=null; mic.textContent='🎤'};
+    mic.textContent='⏹'; rec.start();
+  };
+}
+// own API key, kept only in this browser (never in the code)
+let memKey='';
+function getKey(){try{return localStorage.getItem('bk')||memKey}catch{return memKey}}
+const keyBtn=document.getElementById('key');
+ready.then(sm=>{ if(!sm) keyBtn.hidden=false; });
+keyBtn.onclick=()=>{
+  if(document.getElementById('kf')) return;
+  const f=document.createElement('form'); f.id='kf';
+  f.innerHTML='<input type="password" id="kv" placeholder="Paste your Anthropic API key" aria-label="API key"><button>Save</button>';
+  f.onsubmit=e=>{e.preventDefault(); memKey=f.querySelector('input').value.trim(); try{localStorage.setItem('bk',memKey)}catch{} f.remove();};
+  keyBtn.closest('.wrap').prepend(f);
+};
+</script>
+</body>
+</html>
